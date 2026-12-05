@@ -15,7 +15,7 @@ import { useInversiones } from '../lib/datos'
 import InputNumero from '../components/InputNumero'
 import { useIaActiva } from '../lib/ia'
 import ResumenTarjeta from '../components/ResumenTarjeta'
-import { armarResumen, fechaCierre, useCierresTarjeta, useMovimientosTarjetas } from '../lib/tarjetas'
+import { fechaCierre, useCierresTarjeta, useMovimientosTarjetas } from '../lib/tarjetas'
 import { hoyISO } from '../lib/format'
 
 type Fuente = 'auto' | 'manual'
@@ -387,7 +387,15 @@ export default function Cierre() {
                   </p>
                 )}
                 {actual && anterior && movsTarjetas && (
-                  <ResumenTarjeta resumen={armarResumen(c.id, anterior, actual, siguiente ?? actual, movsTarjetas)} hoy={hoyISO()} />
+                  <ResumenTarjeta
+                    tarjetaId={c.id}
+                    anterior={anterior}
+                    cierre={actual}
+                    hastaPagos={siguiente ?? actual}
+                    movs={movsTarjetas}
+                    hoy={hoyISO()}
+                    conPagar
+                  />
                 )}
               </div>
             )

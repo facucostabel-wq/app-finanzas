@@ -990,8 +990,23 @@ a.boton-icono { text-decoration: none; }
 .patrimonio-detalle dd { margin: 0; font-weight: 600; }
 
 /* ===== Deudas ===== */
-.tipos-mov { flex-wrap: wrap; }
-.tipos-mov button { flex: 1 1 30%; }
+
+.tipos-mov { display: grid; gap: 8px; }
+.tipos-mov .segmentado { margin: 0; }
+.tipos-mov .tipos-mas { flex: 0 0 52px; display: grid; place-items: center; }
+.tipos-secundarios { display: grid; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); }
+.tipos-secundarios button {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: none; border: 0; color: var(--text);
+  text-align: left; font-weight: 600; font-size: 0.95rem;
+}
+.tipos-secundarios button + button { border-top: 1px solid var(--border); }
+.tipos-secundarios button svg { color: var(--accent); }
+.tipos-secundarios button[aria-pressed='true'] { background: var(--accent-suave); color: var(--accent); }
+.tipos-cambiar { margin-left: auto; font-weight: 400; }
+.pago-tarjeta { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.pago-tarjeta p { margin: 0; }
+.pago-tarjeta-titulo { font-weight: 600; }
+.pagar-resumen { justify-self: start; margin-top: 6px; font-size: 0.85rem; }
 .deudas-lista { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
 .deuda-fila {
   display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: var(--radius); border: 1px solid var(--border);

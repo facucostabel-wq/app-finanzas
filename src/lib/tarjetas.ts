@@ -66,8 +66,10 @@ export type Resumen = {
   /** Fecha de cierre del resumen y la del anterior (las compras van del día siguiente a esta, hasta el cierre). */
   cierre: string
   desde: string
-  /** Lo que suma el resumen, por moneda (compras y cuotas, menos devoluciones). */
+  /** Lo que hay que pagar de ese resumen, por moneda: la deuda de la tarjeta al cierre. */
   total: Map<Moneda, number>
+  /** Compras, cuotas y cargos del período (sin lo que quedó del resumen anterior). */
+  compras: Map<Moneda, number>
   /** Pagos cargados después del cierre (hasta el cierre siguiente), por moneda. */
   pagado: Map<Moneda, number>
 }
@@ -75,8 +77,9 @@ export type Resumen = {
 const sumar = (m: Map<Moneda, number>, moneda: Moneda, v: number) => m.set(moneda, (m.get(moneda) ?? 0) + v)
 
 /**
- * Resumen de una tarjeta que cierra en `cierre`: lo cargado en (cierreAnterior, cierre] y lo
- * pagado en (cierre, hastaPagos].
+ * Resumen de una tarjeta que cierra en `cierre`: lo que se debía al cierre (si se pasa
+ * `saldoAlCierre`; si no, solo lo cargado en el período), lo cargado en (cierreAnterior, cierre]
+ * y lo pagado en (cierre, hastaPagos].
  */
 export function armarResumen(
   tarjetaId: string,
@@ -84,19 +87,47 @@ export function armarResumen(
   cierre: string,
   hastaPagos: string,
   movs: Movimiento[],
+  saldoAlCierre?: Map<Moneda, number>,
 ): Resumen {
-  const total = new Map<Moneda, number>()
+  const compras = new Map<Moneda, number>()
   const pagado = new Map<Moneda, number>()
   for (const m of movs) {
     if (m.cuenta_id === tarjetaId && m.fecha > cierreAnterior && m.fecha <= cierre) {
       // Cargos: gastos, compras de inversiones o transferencias desde la tarjeta; devoluciones restan.
-      if (m.tipo === 'ingreso' || m.tipo === 'rescate') sumar(total, m.moneda, -m.monto)
-      else sumar(total, m.moneda, m.monto)
+      if (m.tipo === 'ingreso' || m.tipo === 'rescate') sumar(compras, m.moneda, -m.monto)
+      else sumar(compras, m.moneda, m.monto)
     }
     if (m.cuenta_destino_id === tarjetaId && m.tipo === 'transferencia' && m.fecha > cierre && m.fecha <= hastaPagos)
       sumar(pagado, m.moneda, m.monto)
   }
-  return { cierre, desde: cierreAnterior, total, pagado }
+  let total = compras
+  if (saldoAlCierre) {
+    total = new Map()
+    for (const mo of new Set([...saldoAlCierre.keys(), ...compras.keys()])) total.set(mo, Math.max(0, -(saldoAlCierre.get(mo) ?? 0)))
+  }
+  return { cierre, desde: cierreAnterior, total, compras, pagado }
+}
+
+/** Saldo de una tarjeta al final de un día, por moneda (negativo = deuda). */
+export function useSaldoTarjetaAl(tarjetaId: string, fecha: string | null) {
+  const [saldo, setSaldo] = useState<Map<Moneda, number> | null>(null)
+  useEffect(() => {
+    if (!fecha) return setSaldo(null)
+    let vigente = true
+    const d = new Date(`${fecha}T12:00:00`)
+    d.setDate(d.getDate() + 1)
+    supabase.rpc('saldos_al', { hasta: d.toISOString().slice(0, 10) }).then(({ data }) => {
+      if (!vigente) return
+      const m = new Map<Moneda, number>()
+      for (const r of (data ?? []) as { cuenta_id: string; moneda: Moneda; monto: number }[])
+        if (r.cuenta_id === tarjetaId) m.set(r.moneda, Number(r.monto))
+      setSaldo(m)
+    })
+    return () => {
+      vigente = false
+    }
+  }, [tarjetaId, fecha])
+  return saldo
 }
 
 /** Fechas de cierre alrededor de un mes: la del mes anterior, la del mes y la del siguiente. */

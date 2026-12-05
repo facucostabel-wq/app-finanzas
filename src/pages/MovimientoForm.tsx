@@ -26,10 +26,12 @@ import { useTiposHoy } from '../lib/cotizaciones'
 import { crearPersona, esCuentaInterna, useMovimientosDelMes } from '../lib/datos'
 import { estadoPresupuestos, usePresupuestos } from '../lib/presupuestos'
 import CampoEtiquetas from '../components/CampoEtiquetas'
+import PagoTarjeta from '../components/PagoTarjeta'
+import { ArrowLeftRight, CreditCard, MoreHorizontal, Users } from 'lucide-react'
 import { guardarEtiquetado, useEtiquetas, vigenteEn } from '../lib/etiquetas'
 import { fechaCierre, useCierresTarjeta } from '../lib/tarjetas'
 
-type TipoPantalla = 'gasto' | 'ingreso' | 'inversion' | 'transferencia' | 'prestamo'
+type TipoPantalla = 'gasto' | 'ingreso' | 'inversion' | 'transferencia' | 'prestamo' | 'pago_tarjeta'
 
 // Recuerda la última cuenta usada para cada tipo (comodidad local, no datos sensibles).
 const claveCuenta = (t: TipoMovimiento) => `ultima-cuenta:${t}`
@@ -59,7 +61,13 @@ export default function MovimientoForm() {
   const favoritas = perfil?.monedas_favoritas ?? ['ARS']
 
   const [params] = useSearchParams()
-  const [tipo, setTipo] = useState<TipoPantalla>(() => (!editando && params.get('tipo') === 'prestamo' ? 'prestamo' : 'gasto'))
+  const [tipo, setTipo] = useState<TipoPantalla>(() => {
+    const t = params.get('tipo')
+    return !editando && (t === 'prestamo' || t === 'pago_tarjeta' || t === 'transferencia') ? t : 'gasto'
+  })
+  // Pago de tarjeta: la tarjeta que se paga (la cuenta de la que sale la plata va en cuentaId).
+  const [tarjetaPagoId, setTarjetaPagoId] = useState<string | null>(() => (!editando ? params.get('tarjeta') : null))
+  const [verMasTipos, setVerMasTipos] = useState(false)
   // Préstamos: la persona (su cuenta) y si le diste plata o te dio.
   const [personaId, setPersonaId] = useState<string | null>(() => (!editando ? params.get('persona') : null))
   const [sentidoPrestamo, setSentidoPrestamo] = useState<'di' | 'recibi'>(() => (params.get('sentido') === 'recibi' ? 'recibi' : 'di'))
@@ -152,7 +160,11 @@ export default function MovimientoForm() {
   useEffect(() => {
     if (!original || prestamoDetectado || cargandoCuentas || original.tipo !== 'transferencia') return
     const tipoDe = (cid: string | null) => cuentas.find((c) => c.id === cid)?.tipo
-    if (tipoDe(original.cuenta_destino_id) === 'persona') {
+    if (tipoDe(original.cuenta_destino_id) === 'tarjeta') {
+      setTipo('pago_tarjeta')
+      setTarjetaPagoId(original.cuenta_destino_id)
+      setCuentaId(original.cuenta_id)
+    } else if (tipoDe(original.cuenta_destino_id) === 'persona') {
       setTipo('prestamo')
       setSentidoPrestamo('di')
       setPersonaId(original.cuenta_destino_id)
@@ -167,7 +179,9 @@ export default function MovimientoForm() {
   }, [original, prestamoDetectado, cargandoCuentas, cuentas])
 
   const esPrestamo = tipo === 'prestamo'
-  const tipoMovimiento: TipoMovimiento = tipo === 'inversion' ? sentido : tipo === 'prestamo' ? 'transferencia' : tipo
+  const esPagoTarjeta = tipo === 'pago_tarjeta'
+  const tipoMovimiento: TipoMovimiento =
+    tipo === 'inversion' ? sentido : tipo === 'prestamo' || tipo === 'pago_tarjeta' ? 'transferencia' : tipo
   const esTransferencia = tipo === 'transferencia'
   const tipoCat = tipoMovimiento === 'transferencia' ? null : tipoCategoriaDe(tipoMovimiento)
   const visibles = categorias.filter(
@@ -216,7 +230,14 @@ export default function MovimientoForm() {
     texto: nombreCuenta(c),
     detalle: TEXTO_TIPO_CUENTA[c.tipo],
   }))
-  const opcionesDestino = opcionesCuenta.filter((o) => o.valor !== cuentaId)
+  // Las tarjetas se pagan con "Pagar tarjeta", no con Transferir.
+  const opcionesDestino = opcionesCuenta.filter(
+    (o) => o.valor !== cuentaId && (cuentas.find((c) => c.id === o.valor)?.tipo !== 'tarjeta' || o.valor === destinoId),
+  )
+  const tarjetasPago: Opcion[] = cuentas
+    .filter((c) => c.tipo === 'tarjeta' && (c.activa || c.id === tarjetaPagoId))
+    .map((c) => ({ valor: c.id, texto: nombreCuenta(c) }))
+  const cuentasPagoTarjeta = cuentasActivas.filter((c) => c.tipo !== 'tarjeta')
   // Lo que ya estaba guardado de este movimiento no cuenta para los avisos.
   const descontar = original && original.fecha <= fecha ? efectosDe(original) : []
   const saleplata = tipoMovimiento === 'gasto' || tipoMovimiento === 'aporte' || tipoMovimiento === 'transferencia'
@@ -273,16 +294,24 @@ export default function MovimientoForm() {
         monto,
         saldos: saldosFecha,
         descontar,
-        verbo: tipoMovimiento === 'aporte' ? 'con esta inversión' : esTransferencia ? 'con esta transferencia' : 'con este gasto',
+        verbo:
+          tipoMovimiento === 'aporte'
+            ? 'con esta inversión'
+            : esPagoTarjeta
+              ? 'con este pago'
+              : esTransferencia
+                ? 'con esta transferencia'
+                : 'con este gasto',
       })
     : null
   // Pago de tarjeta mayor a lo que se debe.
   const avisoTarjeta = (() => {
-    if (!esTransferencia || !destinoEsTarjeta || !destino || !monto || !saldosFecha) return null
-    const deuda = Math.round(-saldoDe(saldosFecha, destino.id, moneda, descontar) * 100) / 100
-    if (deuda <= 0.005) return `${nombreCuenta(destino)} no tiene deuda en ${moneda} a esa fecha.`
+    const tarjeta = esPagoTarjeta ? cuentas.find((c) => c.id === tarjetaPagoId) : esTransferencia && destinoEsTarjeta ? destino : undefined
+    if (!tarjeta || !monto || !saldosFecha) return null
+    const deuda = Math.round(-saldoDe(saldosFecha, tarjeta.id, moneda, descontar) * 100) / 100
+    if (deuda <= 0.005) return `${nombreCuenta(tarjeta)} no tiene deuda en ${moneda} a esa fecha.`
     if (monto > deuda + 0.005)
-      return `${nombreCuenta(destino)} debe ${formatMonto(deuda, moneda)}; estás pagando ${formatMonto(Math.round((monto - deuda) * 100) / 100, moneda)} de más.`
+      return `${nombreCuenta(tarjeta)} debe ${formatMonto(deuda, moneda)}; estás pagando ${formatMonto(Math.round((monto - deuda) * 100) / 100, moneda)} de más.`
     return null
   })()
   // Retirar más unidades de las que tenés.
@@ -428,6 +457,30 @@ export default function MovimientoForm() {
     e.preventDefault()
     setError(null)
     if (!monto) return setError('Ingresá un monto válido, por ejemplo 12.500 o 12500,50.')
+    if (esPagoTarjeta) {
+      if (!tarjetaPagoId) return setError('Elegí qué tarjeta pagaste.')
+      if (!cuentaId) return setError('Elegí con qué cuenta pagaste.')
+      const datosPago = {
+        tipo: 'transferencia',
+        monto,
+        moneda,
+        categoria_id: null,
+        cuenta_id: cuentaId,
+        cuenta_destino_id: tarjetaPagoId,
+        forma_pago: null,
+        activo_id: null,
+        cantidad: null,
+        fecha,
+        nota: nota.trim() || null,
+      }
+      setBusy(true)
+      const { error } = editando
+        ? await supabase.from('movimientos').update(datosPago).eq('id', id!)
+        : await supabase.from('movimientos').insert(datosPago)
+      setBusy(false)
+      if (error) return setError(`No se pudo guardar: ${error.message}`)
+      return navigate(-1)
+    }
     if (esPrestamo) {
       if (!personaId) return setError('Elegí la persona (o escribí su nombre para agregarla).')
       if (!cuentaId) return setError(sentidoPrestamo === 'di' ? 'Elegí de qué cuenta salió la plata.' : 'Elegí a qué cuenta entró la plata.')
@@ -576,20 +629,65 @@ export default function MovimientoForm() {
             Esta es la cuota {cuotaN} de {cuotas}. Los cambios se aplican a toda la compra.
           </p>
         )}
-        <div className="segmentado tipos-mov" role="group" aria-label="Tipo de movimiento">
-          {(
-            [
-              ['gasto', 'Gasto'],
-              ['ingreso', 'Ingreso'],
-              ['inversion', 'Inversión'],
-              ['transferencia', 'Transferir'],
-              ['prestamo', 'Préstamo'],
-            ] as [TipoPantalla, string][]
-          ).map(([v, t]) => (
-            <button type="button" key={v} aria-pressed={tipo === v} onClick={() => cambiarTipo(v)}>
-              {t}
+        <div className="tipos-mov" role="group" aria-label="Tipo de movimiento">
+          <div className="segmentado">
+            {(
+              [
+                ['gasto', 'Gasto'],
+                ['ingreso', 'Ingreso'],
+                ['inversion', 'Inversión'],
+              ] as [TipoPantalla, string][]
+            ).map(([v, t]) => (
+              <button
+                type="button"
+                key={v}
+                aria-pressed={tipo === v}
+                onClick={() => {
+                  cambiarTipo(v)
+                  setVerMasTipos(false)
+                }}
+              >
+                {t}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="tipos-mas"
+              aria-pressed={['pago_tarjeta', 'transferencia', 'prestamo'].includes(tipo)}
+              aria-expanded={verMasTipos}
+              onClick={() => setVerMasTipos((v) => !v)}
+              aria-label="Más tipos de movimiento"
+            >
+              <MoreHorizontal size={20} aria-hidden="true" />
             </button>
-          ))}
+          </div>
+          {(verMasTipos || ['pago_tarjeta', 'transferencia', 'prestamo'].includes(tipo)) && (
+            <div className="tipos-secundarios">
+              {(
+                [
+                  ['pago_tarjeta', 'Pagar tarjeta', CreditCard],
+                  ['transferencia', 'Transferir entre mis cuentas', ArrowLeftRight],
+                  ['prestamo', 'Préstamo con una persona', Users],
+                ] as [TipoPantalla, string, typeof CreditCard][]
+              )
+                .filter(([v]) => verMasTipos || tipo === v)
+                .map(([v, t, Icono]) => (
+                  <button
+                    type="button"
+                    key={v}
+                    aria-pressed={tipo === v}
+                    onClick={() => {
+                      cambiarTipo(v)
+                      setVerMasTipos(false)
+                    }}
+                  >
+                    <Icono size={18} aria-hidden="true" />
+                    {t}
+                    {tipo === v && !verMasTipos && <span className="muted chico tipos-cambiar">Cambiar</span>}
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
 
         {tipo === 'inversion' && (
@@ -631,7 +729,39 @@ export default function MovimientoForm() {
           </p>
         )}
 
-        {esPrestamo ? (
+        {esPagoTarjeta ? (
+          <>
+            <Combobox
+              etiqueta="Tarjeta"
+              opciones={tarjetasPago}
+              valor={tarjetaPagoId}
+              onCambio={setTarjetaPagoId}
+              placeholder="Buscar tarjeta…"
+              textoVacio="No tenés tarjetas cargadas. Agregalas en Ajustes → Cuentas."
+            />
+            {tarjetaPagoId && cuentas.find((c) => c.id === tarjetaPagoId) && (
+              <PagoTarjeta
+                tarjeta={cuentas.find((c) => c.id === tarjetaPagoId)!}
+                saldos={saldosFecha ?? []}
+                excluirId={id}
+                monto={montoTexto}
+                moneda={moneda}
+                onElegir={(m, mo) => {
+                  setMontoTexto(m)
+                  setMoneda(mo)
+                }}
+              />
+            )}
+            <Combobox
+              etiqueta="Pagaste con"
+              opciones={opcionesConSaldo(cuentasPagoTarjeta, moneda, saldosFecha, descontar)}
+              valor={cuentaId}
+              onCambio={setCuentaId}
+              placeholder="Buscar cuenta…"
+            />
+            <p className="muted chico">No es un gasto: los gastos ya se contaron el día de cada compra. Usá la fecha en que pagaste.</p>
+          </>
+        ) : esPrestamo ? (
           <>
             <div className="segmentado chico" role="group" aria-label="Qué pasó">
               <button type="button" aria-pressed={sentidoPrestamo === 'di'} onClick={() => setSentidoPrestamo('di')}>
@@ -748,7 +878,7 @@ export default function MovimientoForm() {
           </label>
         )}
 
-        {!esTransferencia && !esPrestamo && (
+        {!esTransferencia && !esPrestamo && !esPagoTarjeta && (
           <Combobox
             etiqueta={etiquetaCuenta}
             opciones={opcionesOrigen}
@@ -764,7 +894,9 @@ export default function MovimientoForm() {
             Es un gasto tuyo que pagó {cuentas.find((c) => c.id === cuentaId)?.nombre}: queda como que le debés, en Deudas.
           </p>
         )}
-        {!esTransferencia && !esPrestamo && avisoCuenta && <Aviso>{avisoCuenta}</Aviso>}
+        {!esTransferencia && !esPrestamo && !esPagoTarjeta && avisoCuenta && <Aviso>{avisoCuenta}</Aviso>}
+        {esPagoTarjeta && avisoCuenta && <Aviso>{avisoCuenta}</Aviso>}
+        {esPagoTarjeta && avisoTarjeta && <Aviso>{avisoTarjeta}</Aviso>}
 
         {conTarjeta && (
           <div className="grupo">
@@ -807,7 +939,7 @@ export default function MovimientoForm() {
           Fecha
           <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} required />
         </label>
-        {!esTransferencia && !esPrestamo && !et.falta && (
+        {!esTransferencia && !esPrestamo && !esPagoTarjeta && !et.falta && (
           <CampoEtiquetas
             todas={et.etiquetas}
             elegidas={etiquetasElegidas}
