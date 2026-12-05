@@ -14,6 +14,9 @@ import { calcularTenencias } from '../lib/tenencias'
 import { useInversiones } from '../lib/datos'
 import InputNumero from '../components/InputNumero'
 import { useIaActiva } from '../lib/ia'
+import ResumenTarjeta from '../components/ResumenTarjeta'
+import { armarResumen, fechaCierre, useCierresTarjeta, useMovimientosTarjetas } from '../lib/tarjetas'
+import { hoyISO } from '../lib/format'
 
 type Fuente = 'auto' | 'manual'
 const parsePrecio = (t: string) => parseNumero(t, 8)
@@ -59,6 +62,20 @@ export default function Cierre() {
   const [ok, setOk] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cargadoPara, setCargadoPara] = useState<string | null>(null)
+
+  // Tarjetas: fecha real de cierre de este mes (se propone la cargada o el día habitual).
+  const ct = useCierresTarjeta()
+  const tarjetas = cuentas.filter((c) => c.tipo === 'tarjeta' && c.activa)
+  const [fechasTarjeta, setFechasTarjeta] = useState<Record<string, string>>({})
+  const fechaDe = (c: (typeof tarjetas)[number]) => fechasTarjeta[c.id] ?? fechaCierre(c, mes, ct.cierres) ?? ''
+  const fechasAnteriores = tarjetas.map((c) => fechaCierre(c, moverMes(mes, -1), ct.cierres)).filter(Boolean) as string[]
+  const fechasSiguientes = tarjetas.map((c) => fechaCierre(c, moverMes(mes, 1), ct.cierres)).filter(Boolean) as string[]
+  const movsTarjetas = useMovimientosTarjetas(
+    tarjetas.map((c) => c.id),
+    fechasAnteriores.length ? fechasAnteriores.sort()[0] : null,
+    fechasSiguientes.length ? fechasSiguientes.sort().reverse()[0] : null,
+  )
+  useEffect(() => setFechasTarjeta({}), [mes])
 
   async function traerAutomatico(base: CierreT | undefined) {
     setTrayendo(true)
@@ -193,6 +210,22 @@ export default function Cierre() {
         const p = calcularProgreso(o, obj.vinculos, aportesHasta, ctxCierre)
         return { cierre_id: id, objetivo_id: o.id, progreso: Math.round(p.total * 100) / 100, moneda: o.moneda }
       })
+    // Fecha real de cierre de cada tarjeta en este mes (reacomoda las cuotas de ese resumen).
+    const filasTarjetas = tarjetas
+      .map((c) => ({ cuenta_id: c.id, mes: `${mes}-01`, fecha: fechaDe(c) }))
+      .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.fecha))
+    if (filasTarjetas.length && !ct.falta) {
+      const rt = await supabase.from('cierres_tarjeta').upsert(filasTarjetas, { onConflict: 'cuenta_id,mes' })
+      if (rt.error) {
+        setBusy(false)
+        return setError(
+          /check/i.test(rt.error.message)
+            ? 'Alguna fecha de cierre de tarjeta está muy lejos de este mes. Revisala.'
+            : `No se pudieron guardar los cierres de las tarjetas: ${rt.error.message}`,
+        )
+      }
+      ct.recargar()
+    }
     const res = await Promise.all([
       filasTipos.length ? supabase.from('cierre_tipos').insert(filasTipos) : null,
       filasPrecios.length ? supabase.from('cierre_precios').insert(filasPrecios) : null,
@@ -318,6 +351,47 @@ export default function Cierre() {
               )
             })}
           </ul>
+        </section>
+      )}
+
+      {tarjetas.length > 0 && (
+        <section className="card tarjetas-cierre">
+          <h2>Tarjetas</h2>
+          <p className="muted chico">
+            Confirmá o corregí la fecha en que cerró el resumen de {nombreDelMes}. Las cuotas se ubican en el resumen que les
+            toca según esa fecha.
+          </p>
+          {ct.falta && <p className="error chico">Falta actualizar la base (SQL 0022) para guardar los cierres de tarjeta.</p>}
+          {tarjetas.map((c) => {
+            const actual = fechaDe(c)
+            const anterior = fechaCierre(c, moverMes(mes, -1), ct.cierres)
+            const siguiente = fechaCierre(c, moverMes(mes, 1), ct.cierres)
+            return (
+              <div key={c.id} className="tarjeta-cierre">
+                <div className="tarjeta-cierre-fecha">
+                  <span>
+                    {c.nombre}
+                    <small className="muted">Cerró el</small>
+                  </span>
+                  <input
+                    type="date"
+                    value={actual}
+                    onChange={(e) => setFechasTarjeta((f) => ({ ...f, [c.id]: e.target.value }))}
+                    aria-label={`Fecha de cierre de ${c.nombre}`}
+                  />
+                </div>
+                {!c.dia_cierre && !actual && (
+                  <p className="muted chico">
+                    Sin día de cierre habitual: cargalo en <Link to={`/cuentas/${c.cuenta_padre_id ?? c.id}`}>sus datos</Link> o
+                    poné la fecha acá.
+                  </p>
+                )}
+                {actual && anterior && movsTarjetas && (
+                  <ResumenTarjeta resumen={armarResumen(c.id, anterior, actual, siguiente ?? actual, movsTarjetas)} hoy={hoyISO()} />
+                )}
+              </div>
+            )
+          })}
         </section>
       )}
 

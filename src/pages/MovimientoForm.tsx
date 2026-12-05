@@ -15,7 +15,7 @@ import {
   type Movimiento,
   type TipoMovimiento,
 } from '../lib/datos'
-import { formatCantidad, formatMonto, formatPrecio, hoyISO, montoAEditable, nombreMes, parseCantidad, parseMonto } from '../lib/format'
+import { formatCantidad, formatMonto, formatPrecio, hoyISO, montoAEditable, moverMes, nombreMes, parseCantidad, parseMonto } from '../lib/format'
 import { Aviso, avisoFecha, avisoFondos, efectosDe, opcionesConSaldo, saldoDe } from '../lib/avisos'
 import { calcularTenencias } from '../lib/tenencias'
 import { MONEDAS, nombreMoneda } from '../lib/monedas'
@@ -27,6 +27,7 @@ import { crearPersona, esCuentaInterna, useMovimientosDelMes } from '../lib/dato
 import { estadoPresupuestos, usePresupuestos } from '../lib/presupuestos'
 import CampoEtiquetas from '../components/CampoEtiquetas'
 import { guardarEtiquetado, useEtiquetas, vigenteEn } from '../lib/etiquetas'
+import { fechaCierre, useCierresTarjeta } from '../lib/tarjetas'
 
 type TipoPantalla = 'gasto' | 'ingreso' | 'inversion' | 'transferencia' | 'prestamo'
 
@@ -237,11 +238,20 @@ export default function MovimientoForm() {
   const conTarjeta = tipoMovimiento === 'gasto' && cuentas.find((c) => c.id === cuentaId)?.tipo === 'tarjeta'
   const enCuotas = conTarjeta && cuotas > 1
   const valorCuota = enCuotas && monto ? Math.round((monto / cuotas) * 100) / 100 : null
-  const ultimaCuota = (() => {
-    if (!enCuotas) return null
-    const [y, m] = fecha.split('-').map(Number)
-    const d = new Date(y, m - 1 + cuotas - 1, 1)
-    return nombreMes(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`).toLowerCase()
+  // En qué mes cae la primera y la última cuota (igual que en la base: según el cierre de la tarjeta).
+  const cierresTj = useCierresTarjeta()
+  const mesesCuotas = (() => {
+    if (!enCuotas || !fecha) return null
+    const tarjeta = cuentas.find((c) => c.id === cuentaId)
+    const mesCompra = fecha.slice(0, 7)
+    const cierre = tarjeta ? fechaCierre(tarjeta, mesCompra, cierresTj.cierres) : null
+    const base = cierre && fecha > cierre ? moverMes(mesCompra, 1) : mesCompra
+    const primera = cierre ? fechaCierre(tarjeta!, base, cierresTj.cierres) : null
+    return {
+      primera: nombreMes(base).toLowerCase(),
+      primeraCierre: primera ? `${primera.slice(8, 10)}/${primera.slice(5, 7)}` : null,
+      ultima: nombreMes(moverMes(base, cuotas - 1)).toLowerCase(),
+    }
   })()
   const etiquetaCuenta = esTransferencia
     ? 'Desde'
@@ -786,7 +796,8 @@ export default function MovimientoForm() {
             {enCuotas && (
               <span className="cotizacion">
                 {cuotas} cuotas de <strong>{valorCuota ? formatMonto(valorCuota, moneda) : '—'}</strong>
-                {ultimaCuota && `, la última en ${ultimaCuota}`}
+                {mesesCuotas &&
+                  `: la primera en ${mesesCuotas.primera}${mesesCuotas.primeraCierre ? ` (resumen del ${mesesCuotas.primeraCierre})` : ''} y la última en ${mesesCuotas.ultima}`}
               </span>
             )}
           </div>

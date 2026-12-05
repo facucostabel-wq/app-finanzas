@@ -54,6 +54,8 @@ export type Cuenta = {
   cuenta_padre_id: string | null
   /** Solo cuentas de grupo (las crea la app): lo que te deben o debés en ese grupo. */
   grupo_id: string | null
+  /** Solo tarjetas: día habitual de cierre del resumen (1–31). */
+  dia_cierre: number | null
 }
 
 /** Nombre para mostrar: a las cuentas de grupo se les quita el sufijo interno. */
@@ -86,19 +88,17 @@ export function useCuentas() {
   const [error, setError] = useState<string | null>(null)
   const recargar = useCallback(async () => {
     const campos = 'id, nombre, tipo, orden, activa, cuenta_padre_id'
-    let { data, error }: { data: unknown[] | null; error: { code?: string; message: string } | null } = await supabase
-      .from('cuentas')
-      .select(`${campos}, grupo_id`)
-      .order('orden')
-      .order('nombre')
-    // Si la base todavía no tiene la migración de grupos, leemos sin esa columna
-    // para que las cuentas no desaparezcan.
-    if (error?.code === '42703') {
-      ;({ data, error } = await supabase.from('cuentas').select(campos).order('orden').order('nombre'))
+    // Si a la base le falta alguna migración (grupos, cierre de tarjetas), se lee sin esas
+    // columnas para que las cuentas no desaparezcan.
+    let data: unknown[] | null = null
+    let error: { code?: string; message: string } | null = null
+    for (const extra of [', grupo_id, dia_cierre', ', grupo_id', '']) {
+      ;({ data, error } = await supabase.from('cuentas').select(campos + extra).order('orden').order('nombre'))
+      if (error?.code !== '42703') break
     }
     if (error) setError(error.message)
     else setError(null)
-    setCuentas(((data ?? []) as Partial<Cuenta>[]).map((c) => ({ grupo_id: null, ...c }) as Cuenta))
+    setCuentas(((data ?? []) as Partial<Cuenta>[]).map((c) => ({ grupo_id: null, dia_cierre: null, ...c }) as Cuenta))
     setLoading(false)
   }, [])
   useEffect(() => {

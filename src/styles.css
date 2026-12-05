@@ -1008,3 +1008,17 @@ a.boton-icono { text-decoration: none; }
 .deuda-acciones .boton { text-align: center; padding: 13px 10px; border-radius: 14px; font-weight: 700; text-decoration: none; }
 .secundario-link { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
 a.boton-contorno { text-decoration: none; }
+
+/* ===== Cierre y resúmenes de tarjetas ===== */
+.tarjeta-fila input.tarjeta-dia { flex: 0 0 76px; text-align: center; }
+.tarjetas-cierre { display: grid; gap: 12px; }
+.tarjeta-cierre { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.tarjeta-cierre-fecha { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
+.tarjeta-cierre-fecha > span, .resumen-tarjeta-titulo { display: grid; gap: 2px; }
+.tarjeta-cierre-fecha small, .resumen-tarjeta-titulo small { font-weight: 400; font-size: 0.78rem; }
+.tarjeta-cierre-fecha input { width: auto; max-width: 170px; }
+.resumen-tarjeta { display: grid; gap: 4px; }
+.resumen-tarjeta + .resumen-tarjeta { padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--border); }
+.resumen-tarjeta-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.resumen-tarjeta-fila small { font-weight: 400; }
+.resumenes-tarjeta { margin: 0 0 14px; }

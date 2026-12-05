@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase'
 import { formatCantidad, formatMonto, formatPrecio, hoyISO, mesActual, nombreDia, nombreMes } from '../lib/format'
 import { usePerfil } from '../lib/perfil'
 import { useEtiquetas } from '../lib/etiquetas'
+import { ResumenesDeTarjeta } from '../components/ResumenTarjeta'
 import { nombreCortoMoneda } from '../lib/monedas'
 import { SelectorMes, useMes } from '../lib/mes'
 
@@ -212,6 +213,7 @@ export default function Movimientos() {
         </button>
       </header>
       <SelectorMes />
+      {filtroCuenta && cuenta.get(filtroCuenta)?.tipo === 'tarjeta' && <ResumenesDeTarjeta cuenta={cuenta.get(filtroCuenta)!} />}
       <div className="segmentado chico vista-mov" role="group" aria-label="Vista">
         <button aria-pressed={vista === 'lista'} onClick={() => cambiarVista('lista')}>
           <List size={16} aria-hidden="true" /> Lista

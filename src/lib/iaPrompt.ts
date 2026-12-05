@@ -34,7 +34,7 @@ Cómo leerlo:
   - *broker* es la cuenta de inversiones.
   - *tarjeta* es una tarjeta de crédito.
 - **Tarjeta de crédito:** cada compra con tarjeta ya cuenta como gasto el día de la compra. El pago del resumen es una transferencia del banco a la tarjeta: **no lo cuentes como otro gasto**. Un saldo negativo en una tarjeta es lo que se debe del resumen.
-- **Cuotas:** cada cuota figura como gasto en el mes en que vence. El reporte informa las cuotas que quedan por pagar.
+- **Cuotas:** cada cuota figura como gasto en el resumen de la tarjeta en el que entra (con la fecha de cierre de ese resumen): una compra hecha después del cierre arranca en el resumen siguiente. Las compras en un solo pago cuentan el día de la compra. El reporte informa las cuotas que quedan por pagar.
 - **Grupos (gastos compartidos con amigos, pareja, viajes):**
   - Mi parte de cada gasto del grupo es un gasto mío.
   - Lo que pagué de más por otros pasa a la cuenta del grupo.

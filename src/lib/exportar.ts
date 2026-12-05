@@ -26,6 +26,7 @@ const TABLAS = [
   'presupuestos',
   'etiquetas',
   'etiquetado',
+  'cierres_tarjeta',
 ] as const
 
 type Fila = Record<string, unknown>

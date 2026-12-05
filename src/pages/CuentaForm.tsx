@@ -8,7 +8,7 @@ import { usePerfil } from '../lib/perfil'
 import { supabase } from '../lib/supabase'
 import InputNumero from '../components/InputNumero'
 
-type Tarjeta = { id: string | null; nombre: string; activa: boolean }
+type Tarjeta = { id: string | null; nombre: string; activa: boolean; dia: string; diaOriginal: number | null }
 
 /**
  * Alta y edición de una cuenta en una sola pantalla: nombre, tipo, saldo en cada
@@ -26,6 +26,8 @@ export default function CuentaForm() {
   const [nombre, setNombre] = useState('')
   const [tipo, setTipo] = useState<TipoCuenta>('banco')
   const [activa, setActiva] = useState(true)
+  const [diaCierre, setDiaCierre] = useState('')
+  const [diaOriginal, setDiaOriginal] = useState<number | null>(null)
   const [monedas, setMonedas] = useState<string[]>(favoritas.slice(0, 2))
   const [textoSaldo, setTextoSaldo] = useState<Record<string, string>>({})
   const [tarjetas, setTarjetas] = useState<Tarjeta[]>([])
@@ -45,13 +47,15 @@ export default function CuentaForm() {
     setNombre(c.nombre)
     setTipo(c.tipo)
     setActiva(c.activa)
+    setDiaCierre(c.dia_cierre ? String(c.dia_cierre) : '')
+    setDiaOriginal(c.dia_cierre)
     const propios = saldos.filter((x) => x.cuenta_id === c.id)
     setMonedas([...new Set([...favoritas.slice(0, 2), ...propios.map((x) => x.moneda)])])
     setTextoSaldo(Object.fromEntries(propios.map((x) => [x.moneda, montoAEditable(x.monto)])))
     setTarjetas(
       cuentas
         .filter((x) => x.cuenta_padre_id === c.id)
-        .map((x) => ({ id: x.id, nombre: x.nombre, activa: x.activa })),
+        .map((x) => ({ id: x.id, nombre: x.nombre, activa: x.activa, dia: x.dia_cierre ? String(x.dia_cierre) : '', diaOriginal: x.dia_cierre })),
     )
     setListo(true)
   }, [editando, cargandoCuentas, cargandoSaldos, listo, cuentas, saldos, id, favoritas])
@@ -61,7 +65,10 @@ export default function CuentaForm() {
 
   function agregarTarjeta() {
     const base = nombre.trim() ? `Tarjeta ${nombre.trim()}` : 'Tarjeta de crédito'
-    setTarjetas([...tarjetas, { id: null, nombre: tarjetas.length ? `${base} ${tarjetas.length + 1}` : base, activa: true }])
+    setTarjetas([
+      ...tarjetas,
+      { id: null, nombre: tarjetas.length ? `${base} ${tarjetas.length + 1}` : base, activa: true, dia: '', diaOriginal: null },
+    ])
   }
 
   async function guardar(e: FormEvent) {
@@ -86,17 +93,30 @@ export default function CuentaForm() {
       }
     }
     if (tarjetas.some((t) => !t.nombre.trim())) return setError('Cada tarjeta necesita un nombre.')
+    // Día de cierre: vacío o de 1 a 31. Solo se manda si cambió (así anda aunque falte el SQL 0022).
+    const leerDia = (t: string) => (t.trim() ? Number(t) : null)
+    const diaValido = (t: string) => !t.trim() || (Number.isInteger(Number(t)) && Number(t) >= 1 && Number(t) <= 31)
+    if (tipo === 'tarjeta' && !diaValido(diaCierre)) return setError('El día de cierre tiene que ser un número del 1 al 31.')
+    if (tarjetas.some((t) => !diaValido(t.dia))) return setError('El día de cierre de cada tarjeta tiene que ser del 1 al 31.')
+    const conDia = (dia: string, original: number | null) => (leerDia(dia) !== original ? { dia_cierre: leerDia(dia) } : {})
 
     setBusy(true)
     try {
       // 1) La cuenta.
       let cuentaId = id ?? null
       if (editando) {
-        const { error } = await supabase.from('cuentas').update({ nombre: nom, tipo, activa }).eq('id', id!)
+        const { error } = await supabase
+          .from('cuentas')
+          .update({ nombre: nom, tipo, activa, ...(tipo === 'tarjeta' ? conDia(diaCierre, diaOriginal) : {}) })
+          .eq('id', id!)
         if (error) throw error
       } else {
         const orden = cuentas.reduce((max, c) => Math.max(max, c.orden), 0) + 1
-        const { data, error } = await supabase.from('cuentas').insert({ nombre: nom, tipo, orden }).select('id').single()
+        const { data, error } = await supabase
+          .from('cuentas')
+          .insert({ nombre: nom, tipo, orden, ...(tipo === 'tarjeta' ? conDia(diaCierre, null) : {}) })
+          .select('id')
+          .single()
         if (error) throw error
         cuentaId = data.id as string
       }
@@ -117,7 +137,7 @@ export default function CuentaForm() {
       // 3) Tarjetas de crédito de esta cuenta.
       if (puedeTenerTarjetas) {
         for (const t of tarjetas) {
-          const datos = { nombre: t.nombre.trim(), activa: t.activa }
+          const datos = { nombre: t.nombre.trim(), activa: t.activa, ...conDia(t.dia, t.diaOriginal) }
           const { error } = t.id
             ? await supabase.from('cuentas').update(datos).eq('id', t.id)
             : await supabase.from('cuentas').insert({ ...datos, tipo: 'tarjeta', cuenta_padre_id: cuentaId })
@@ -127,7 +147,13 @@ export default function CuentaForm() {
       navigate(-1)
     } catch (err) {
       const e = err as { code?: string; message?: string }
-      setError(e.code === '23505' ? 'Ya tenés una cuenta o tarjeta con ese nombre.' : `No se pudo guardar: ${e.message}`)
+      setError(
+        e.code === '23505'
+          ? 'Ya tenés una cuenta o tarjeta con ese nombre.'
+          : e.code === 'PGRST204' || e.code === '42703'
+            ? 'Para guardar el día de cierre falta actualizar la base (SQL 0022).'
+            : `No se pudo guardar: ${e.message}`,
+      )
     } finally {
       setBusy(false)
     }
@@ -174,6 +200,22 @@ export default function CuentaForm() {
           </div>
         </div>
 
+        {tipo === 'tarjeta' && (
+          <label>
+            Día de cierre del resumen (opcional)
+            <input
+              inputMode="numeric"
+              value={diaCierre}
+              onChange={(e) => setDiaCierre(e.target.value.replace(/\D/g, '').slice(0, 2))}
+              placeholder="Ej.: 27"
+              aria-describedby="ayuda-cierre"
+            />
+            <small id="ayuda-cierre" className="muted">
+              El día habitual. Las cuotas van al resumen que les toca y en el cierre de mes confirmás la fecha real.
+            </small>
+          </label>
+        )}
+
         {tieneSaldo && (
           <div className="grupo">
             <span className="grupo-titulo">Saldo al empezar</span>
@@ -217,6 +259,17 @@ export default function CuentaForm() {
                   onChange={(e) => setTarjetas(tarjetas.map((x, j) => (j === i ? { ...x, nombre: e.target.value } : x)))}
                   aria-label="Nombre de la tarjeta"
                 />
+                <input
+                  className="tarjeta-dia"
+                  inputMode="numeric"
+                  value={t.dia}
+                  onChange={(e) =>
+                    setTarjetas(tarjetas.map((x, j) => (j === i ? { ...x, dia: e.target.value.replace(/\D/g, '').slice(0, 2) } : x)))
+                  }
+                  placeholder="Cierre"
+                  aria-label="Día de cierre del resumen"
+                  title="Día de cierre del resumen"
+                />
                 {t.id ? (
                   <label className="interruptor">
                     <input
@@ -240,6 +293,9 @@ export default function CuentaForm() {
                 )}
               </div>
             ))}
+            {tarjetas.length > 0 && (
+              <small className="muted">“Cierre”: día habitual de cierre del resumen (opcional). Ubica las cuotas en el resumen que les toca.</small>
+            )}
             <button type="button" className="secundario" onClick={agregarTarjeta}>
               + Agregar tarjeta de crédito
             </button>
