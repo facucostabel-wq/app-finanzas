@@ -3,7 +3,7 @@ import { rangoMes, type Mes, type Moneda } from './format'
 import { supabase } from './supabase'
 
 export type TipoCategoria = 'gasto' | 'ingreso' | 'inversion'
-export type TipoMovimiento = 'gasto' | 'ingreso' | 'aporte' | 'rescate' | 'transferencia'
+export type TipoMovimiento = 'gasto' | 'ingreso' | 'aporte' | 'rescate' | 'transferencia' | 'ajuste'
 export type FormaPago = 'efectivo' | 'debito' | 'credito' | 'transferencia' | 'billetera'
 
 export type Categoria = {
@@ -24,7 +24,7 @@ export type Movimiento = {
   tipo: TipoMovimiento
   monto: number
   moneda: Moneda
-  /** null solo en transferencias. */
+  /** null solo en transferencias y ajustes. */
   categoria_id: string | null
   /** Dato histórico (antes de las cuentas). Ya no se carga. */
   forma_pago: FormaPago | null
@@ -134,6 +134,32 @@ export const TEXTO_TIPO: Record<TipoMovimiento, string> = {
   aporte: 'Invertí',
   rescate: 'Retiré de inversión',
   transferencia: 'Transferencia',
+  ajuste: 'Ajuste de saldo',
+}
+
+/** Cuentas donde se puede ajustar el saldo (no tarjetas ni las que maneja la app). */
+export const admiteAjuste = (tipo: TipoCuenta) => tipo !== 'tarjeta' && !esCuentaInterna(tipo)
+
+/**
+ * Cuánto mueve un movimiento el saldo de una cuenta (en su moneda).
+ * El ajuste ya trae el signo; las transferencias restan en el origen y suman en el destino.
+ */
+export function efectoEnCuenta(m: Pick<Movimiento, 'tipo' | 'monto' | 'cuenta_id' | 'cuenta_destino_id'>, cuentaId: string): number {
+  let v = 0
+  if (m.cuenta_id === cuentaId) v += m.tipo === 'ingreso' || m.tipo === 'rescate' || m.tipo === 'ajuste' ? m.monto : -m.monto
+  if (m.tipo === 'transferencia' && m.cuenta_destino_id === cuentaId) v += m.monto
+  return v
+}
+
+/** Saldo de cada cuenta y moneda hasta `hasta` (exclusive), con todo lo cargado hasta ahí. */
+export async function saldosAl(hasta: string): Promise<SaldoInicial[]> {
+  const { data, error } = await supabase.rpc('saldos_al', { hasta })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as { cuenta_id: string; moneda: string; monto: number }[]).map((r) => ({
+    cuenta_id: r.cuenta_id,
+    moneda: r.moneda,
+    monto: Number(r.monto),
+  }))
 }
 
 export const FORMAS_PAGO: { valor: FormaPago; texto: string }[] = [
@@ -150,7 +176,7 @@ export const TEXTO_FORMA_PAGO = Object.fromEntries(FORMAS_PAGO.map((f) => [f.val
 >
 
 /** Qué tipo de categoría usa cada tipo de movimiento. */
-export function tipoCategoriaDe(tipo: Exclude<TipoMovimiento, 'transferencia'>): TipoCategoria {
+export function tipoCategoriaDe(tipo: Exclude<TipoMovimiento, 'transferencia' | 'ajuste'>): TipoCategoria {
   return tipo === 'aporte' || tipo === 'rescate' ? 'inversion' : tipo
 }
 

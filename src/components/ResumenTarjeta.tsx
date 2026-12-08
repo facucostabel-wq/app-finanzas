@@ -116,7 +116,7 @@ export function ResumenesDeTarjeta({ cuenta }: { cuenta: Cuenta }) {
     return (
       <p className="muted chico resumenes-tarjeta">
         Para ver los resúmenes de esta tarjeta, cargale el día de cierre en{' '}
-        <Link to={`/cuentas/${cuenta.cuenta_padre_id ?? cuenta.id}`}>sus datos</Link>.
+        <Link to={`/cuentas/${cuenta.cuenta_padre_id ?? cuenta.id}/editar`}>sus datos</Link>.
       </p>
     )
   if (!movs) return null

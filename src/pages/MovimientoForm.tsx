@@ -122,6 +122,11 @@ export default function MovimientoForm() {
           return
         }
       }
+      if (m?.tipo === 'ajuste') {
+        // Los ajustes de saldo se editan desde la cuenta.
+        navigate(`/cuentas/${m.cuenta_id}?ajuste=${m.id}`, { replace: true })
+        return
+      }
       if (!m) {
         setError('No se encontró el movimiento.')
       } else {

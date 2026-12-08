@@ -18,6 +18,7 @@ import Grupos from './pages/Grupos'
 import Unirse from './pages/Unirse'
 import Bienvenida from './pages/Bienvenida'
 import CuentaForm from './pages/CuentaForm'
+import Cuentas, { CuentaDetalle } from './pages/Cuentas'
 import Demo from './pages/Demo'
 import Ia from './pages/Ia'
 import Presupuestos from './pages/Presupuestos'
@@ -154,8 +155,10 @@ export default function App() {
       <Route path="/grupos/:id" element={protegida(<GrupoDetalle />)} />
       <Route path="/grupos/:id/gasto/:gastoId" element={protegida(<GastoGrupoForm />)} />
       <Route path="/unirse/:token" element={protegida(<Unirse />)} />
+      <Route path="/cuentas" element={protegida(<Cuentas />)} />
       <Route path="/cuentas/nueva" element={protegida(<CuentaForm key="nueva" />)} />
-      <Route path="/cuentas/:id" element={protegida(<CuentaForm />)} />
+      <Route path="/cuentas/:id" element={protegida(<CuentaDetalle />)} />
+      <Route path="/cuentas/:id/editar" element={protegida(<CuentaForm />)} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </>

@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   HandCoins,
   House,
+  Landmark,
   LogOut,
   Menu,
   Settings,
@@ -24,6 +25,7 @@ import { supabase } from '../lib/supabase'
 const SECCIONES = [
   { a: '/', texto: 'Resumen', Icono: House, end: true },
   { a: '/movimientos', texto: 'Movimientos', Icono: ArrowLeftRight },
+  { a: '/cuentas', texto: 'Cuentas', Icono: Landmark },
   { a: '/objetivos', texto: 'Objetivos', Icono: Target },
   { a: '/grupos', texto: 'Grupos', Icono: Users },
   { a: '/inversiones', texto: 'Inversiones', Icono: TrendingUp },

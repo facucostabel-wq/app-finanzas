@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  Scale,
   Baby,
   Banknote,
   Beer,
@@ -132,6 +133,7 @@ const REGLAS: [RegExp, LucideIcon][] = [
 
 export function iconoPara(nombre: string | undefined, tipo?: string, elegido?: string | null): LucideIcon {
   if (elegido && ICONOS[elegido]) return ICONOS[elegido].Icono
+  if (tipo === 'ajuste') return Scale
   const n = (nombre ?? '').toLowerCase()
   for (const [re, icono] of REGLAS) if (re.test(n)) return icono
   if (tipo === 'transferencia') return ArrowLeftRight
@@ -142,7 +144,7 @@ export function iconoPara(nombre: string | undefined, tipo?: string, elegido?: s
 
 export default function IconoCategoria({ nombre, tipo, icono }: { nombre?: string; tipo?: string; icono?: string | null }) {
   const Icono = iconoPara(nombre, tipo, icono)
-  const clase = tipo === 'ingreso' || tipo === 'rescate' ? 'ingreso' : tipo === 'transferencia' ? 'neutro' : ''
+  const clase = tipo === 'ingreso' || tipo === 'rescate' ? 'ingreso' : tipo === 'transferencia' || tipo === 'ajuste' ? 'neutro' : ''
   return (
     <span className={`icono-cat ${clase}`} aria-hidden="true">
       <Icono size={21} strokeWidth={1.9} />

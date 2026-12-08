@@ -295,6 +295,7 @@ export async function armarReporte(mes: Mes, ctx: Contexto): Promise<string> {
     }
   >()
   for (const m of delMes) {
+    if (m.tipo === 'ajuste') continue
     const x = porMoneda.get(m.moneda) ?? {
       ing: 0,
       gas: 0,
@@ -573,6 +574,17 @@ export async function armarReporte(mes: Mes, ctx: Contexto): Promise<string> {
   out.push(`- Deudas 1 a 1 con personas (positivo = me deben; negativo = debo): ${grupoTotal((c) => c.tipo === 'persona')}.`)
   out.push(`- Broker (plata sin invertir): ${grupoTotal((c) => c.tipo === 'broker')}.`)
   out.push('')
+  const ajustes = delMes.filter((m) => m.tipo === 'ajuste')
+  if (ajustes.length) {
+    out.push('**Ajustes de saldo del mes** (correcciones para que el saldo coincida con la realidad; no son gastos ni ingresos, pero muchos o muy grandes pueden indicar movimientos sin cargar):')
+    out.push('')
+    out.push(
+      tabla(
+        ['Fecha', 'Cuenta', 'Ajuste'],
+        ajustes.map((m) => [fechaCorta(m.fecha), t(nomCuenta(m.cuenta_id)), `${m.monto > 0 ? '+' : ''}${plata(m.monto, m.moneda)}`]),
+      ),
+    )
+  }
 
   // Cuotas por vencer
   const cuotas = new Map<string, number>()
@@ -719,7 +731,9 @@ export async function armarReporte(mes: Mes, ctx: Contexto): Promise<string> {
       delMes.map((m) => [
         fechaCorta(m.fecha),
         m.tipo + (m.cuota_n ? ` (cuota ${m.cuota_n})` : ''),
-        m.tipo === 'transferencia'
+        m.tipo === 'ajuste'
+          ? 'Ajuste de saldo (no es gasto ni ingreso)'
+          : m.tipo === 'transferencia'
           ? grupoDe(m) !== '—'
             ? 'Movimiento con el grupo'
             : ctaPorId.get(m.cuenta_destino_id ?? '')?.tipo === 'persona'

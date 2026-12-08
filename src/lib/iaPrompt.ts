@@ -3,7 +3,7 @@
  * Claude, Copilot, DeepSeek…). Se descarga una sola vez; cada mes se manda solo el reporte
  * mensual y la bitácora.
  */
-export const VERSION_PROMPT = '3'
+export const VERSION_PROMPT = '4'
 
 export const PROMPT_INICIAL = `# Prompt inicial: análisis de mis finanzas personales (app "Finanzas")
 
@@ -45,6 +45,7 @@ Cómo leerlo:
   - Si le presté plata o le devolví, es una transferencia hacia su cuenta: **no es gasto**. Si me prestó o me devolvió, es una transferencia desde su cuenta: **no es ingreso**.
   - Si otra persona pagó algo mío, figura como gasto mío desde su cuenta (es un gasto real) y queda como deuda.
   - Saldo positivo en la cuenta de una persona = me debe; negativo = le debo.
+- **Ajustes de saldo:** cuando el saldo de una cuenta no coincide con la realidad, cargo un ajuste por la diferencia (+ o −). **No es gasto ni ingreso** y no entra en categorías ni presupuestos. Van en una tabla aparte; si son frecuentes o grandes, avisame porque probablemente me estoy olvidando de cargar movimientos.
 - **Presupuestos:** puedo tener un tope mensual por categoría o uno general, como monto fijo o como % de lo que ingresó en el mes. Cada mes arranca de cero. El reporte trae el tope, lo gastado y la diferencia.
 - **Etiquetas y eventos:** etiquetas libres (#bariloche) que agrupan movimientos de distintas categorías; un evento es una etiqueta con fechas (por ejemplo, un viaje). El reporte trae los gastos del mes por etiqueta y la columna "Etiquetas" en el detalle.
 - **Inversiones:**

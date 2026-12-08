@@ -28,7 +28,7 @@ export function efectosDe(m: {
   cuenta_id: string | null
   cuenta_destino_id?: string | null
 }): Efecto[] {
-  const signo = m.tipo === 'ingreso' || m.tipo === 'rescate' ? 1 : -1
+  const signo = m.tipo === 'ingreso' || m.tipo === 'rescate' || m.tipo === 'ajuste' ? 1 : -1
   const efectos: Efecto[] = [{ cuenta_id: m.cuenta_id, moneda: m.moneda, monto: signo * m.monto }]
   if (m.tipo === 'transferencia') efectos.push({ cuenta_id: m.cuenta_destino_id ?? null, moneda: m.moneda, monto: m.monto })
   return efectos

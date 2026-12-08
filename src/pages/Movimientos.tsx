@@ -1,40 +1,23 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import BottomNav from '../components/BottomNav'
 import BotonMenu from '../components/BotonMenu'
 import Combobox, { type Opcion } from '../components/Combobox'
-import IconoCategoria from '../components/IconoCategoria'
+import FilaMovimiento, { useContextoFilas } from '../components/FilaMovimiento'
 import { CalendarDays, Funnel, List } from 'lucide-react'
-import { TEXTO_FORMA_PAGO, TEXTO_TIPO, TEXTO_TIPO_CUENTA, useActivos, useCategorias, nombreCuenta, useCuentas, useMovimientosDelMes, useSaldosCuentas, type Movimiento } from '../lib/datos'
-import { supabase } from '../lib/supabase'
-import { formatCantidad, formatMonto, formatPrecio, hoyISO, mesActual, nombreDia, nombreMes } from '../lib/format'
+import { TEXTO_TIPO_CUENTA, nombreCuenta, useMovimientosDelMes, useSaldosCuentas, type Movimiento } from '../lib/datos'
+import { formatMonto, hoyISO, mesActual, nombreDia, nombreMes } from '../lib/format'
 import { usePerfil } from '../lib/perfil'
-import { useEtiquetas } from '../lib/etiquetas'
 import { ResumenesDeTarjeta } from '../components/ResumenTarjeta'
 import { nombreCortoMoneda } from '../lib/monedas'
 import { SelectorMes, useMes } from '../lib/mes'
 
-const SIGNO: Record<Movimiento['tipo'], string> = { gasto: '−', ingreso: '+', aporte: '→', rescate: '←', transferencia: '⇄' }
-
 export default function Movimientos() {
   const { mes } = useMes()
   const { movimientos, loading, error } = useMovimientosDelMes(mes)
-  const { categorias } = useCategorias()
-  const nombres = new Map(categorias.map((c) => [c.id, c.nombre]))
-  const iconos = new Map(categorias.map((c) => [c.id, c.icono]))
-  const { activos } = useActivos()
-  const { cuentas } = useCuentas()
+  const ctx = useContextoFilas()
+  const { categorias, cuentas, cuenta, et } = ctx
   const { saldos: saldosHoy } = useSaldosCuentas(mesActual())
-  const cuenta = new Map(cuentas.map((c) => [c.id, c]))
-  // Total de cuotas de cada compra, para mostrar "cuota 2 de 6".
-  const [totalCuotas, setTotalCuotas] = useState<Map<string, number>>(new Map())
-  useEffect(() => {
-    supabase
-      .from('compras_cuotas')
-      .select('id, cuotas')
-      .then(({ data }) => setTotalCuotas(new Map((data ?? []).map((c) => [c.id as string, c.cuotas as number]))))
-  }, [])
-  const nombresActivo = new Map(activos.map((a) => [a.id, a.nombre]))
 
   // Filtros por categoría y por cuenta (vienen en la URL, así se puede llegar desde el resumen).
   const [params, setParams] = useSearchParams()
@@ -43,7 +26,6 @@ export default function Movimientos() {
   const filtroMoneda = filtroCuenta ? (params.get('moneda') ?? '') : ''
   const filtroEtiqueta = params.get('etiqueta') ?? ''
   const hayFiltro = Boolean(filtroCategoria || filtroCuenta || filtroEtiqueta)
-  const et = useEtiquetas()
   // Vista lista o calendario (se recuerda en el dispositivo).
   const [vista, setVista] = useState<'lista' | 'calendario'>(() => {
     try {
@@ -123,23 +105,15 @@ export default function Movimientos() {
   for (const m of filtrados) {
     const t = totales.get(m.moneda) ?? { entra: 0, sale: 0 }
     const entra =
-      m.tipo === 'ingreso' || m.tipo === 'rescate' || (m.tipo === 'transferencia' && filtroCuenta && m.cuenta_destino_id === filtroCuenta)
+      m.tipo === 'ingreso' ||
+      m.tipo === 'rescate' ||
+      (m.tipo === 'ajuste' && m.monto > 0) ||
+      (m.tipo === 'transferencia' && filtroCuenta && m.cuenta_destino_id === filtroCuenta)
     if (m.tipo === 'transferencia' && !filtroCuenta) continue
-    if (entra) t.entra += m.monto
-    else t.sale += m.monto
+    if (entra) t.entra += Math.abs(m.monto)
+    else t.sale += Math.abs(m.monto)
     totales.set(m.moneda, t)
   }
-
-  const tituloMov = (m: Movimiento) =>
-    m.categoria_id
-      ? (nombres.get(m.categoria_id) ?? '—')
-      : cuenta.get(m.cuenta_destino_id ?? '')?.tipo === 'tarjeta'
-        ? 'Pago de tarjeta'
-        : cuenta.get(m.cuenta_destino_id ?? '')?.tipo === 'persona'
-          ? `Le diste plata a ${cuenta.get(m.cuenta_destino_id!)!.nombre}`
-          : cuenta.get(m.cuenta_id)?.tipo === 'persona'
-            ? `${cuenta.get(m.cuenta_id)!.nombre} te dio plata`
-            : 'Transferencia'
 
   // Agrupa por día (ya vienen ordenados del más reciente al más viejo).
   const dias: { fecha: string; items: Movimiento[] }[] = []
@@ -158,36 +132,7 @@ export default function Movimientos() {
             <ul className="lista card">
               {d.items.map((m) => (
                 <li key={m.id}>
-                  <Link to={`/movimiento/${m.id}`} className="fila fila-mov">
-                    <IconoCategoria nombre={tituloMov(m)} tipo={m.tipo} icono={m.categoria_id ? iconos.get(m.categoria_id) : null} />
-                    <div className="mov-texto">
-                      <div className="mov-titulo">
-                        {tituloMov(m)}
-                        {m.activo_id && <span className="muted"> · {nombresActivo.get(m.activo_id)}</span>}
-                      </div>
-                      <div className="muted chico mov-detalle">
-                        {m.tipo === 'transferencia'
-                          ? `${cuenta.get(m.cuenta_id) ? nombreCuenta(cuenta.get(m.cuenta_id)!) : '—'} → ${cuenta.get(m.cuenta_destino_id ?? '') ? nombreCuenta(cuenta.get(m.cuenta_destino_id!)!) : '—'}`
-                          : ((cuenta.get(m.cuenta_id) && nombreCuenta(cuenta.get(m.cuenta_id)!)) ??
-                            (m.forma_pago ? TEXTO_FORMA_PAGO[m.forma_pago] : TEXTO_TIPO[m.tipo]))}
-                        {m.cuota_n && m.compra_id
-                          ? `, cuota ${m.cuota_n}${totalCuotas.get(m.compra_id) ? ` de ${totalCuotas.get(m.compra_id)}` : ''}`
-                          : ''}
-                        {m.cantidad
-                          ? ` · ${formatCantidad(m.cantidad)} a ${formatPrecio(m.monto / m.cantidad, m.moneda)}`
-                          : ''}
-                        {m.nota ? ` · ${m.nota}` : ''}
-                        {et.deMovimiento(m).map((e) => (
-                          <span key={e.id} className="mov-etiqueta">
-                            #{e.nombre}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className={`monto ${m.tipo}`}>
-                      {SIGNO[m.tipo]} {formatMonto(m.monto, m.moneda)}
-                    </div>
-                  </Link>
+                  <FilaMovimiento m={m} ctx={ctx} />
                 </li>
               ))}
             </ul>

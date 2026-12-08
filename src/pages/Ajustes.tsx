@@ -192,7 +192,7 @@ export default function Ajustes() {
             const montos = saldosDe(c.id)
             return (
               <li key={c.id}>
-                <Link to={`/cuentas/${c.id}`} className={`fila cuenta-fila ${c.activa ? '' : 'inactiva'}`}>
+                <Link to={`/cuentas/${c.id}/editar`} className={`fila cuenta-fila ${c.activa ? '' : 'inactiva'}`}>
                   <div>
                     <div>
                       {c.nombre}
@@ -217,7 +217,7 @@ export default function Ajustes() {
                 {montos.length > 1 && (
                   <div className="cuenta-subs">
                     {montos.map((m) => (
-                      <Link key={m.moneda} to={`/movimientos?cuenta=${c.id}&moneda=${m.moneda}`} className="cuenta-sub">
+                      <Link key={m.moneda} to={`/cuentas/${c.id}?moneda=${m.moneda}`} className="cuenta-sub">
                         <span>{nombreCortoMoneda(m.moneda)}</span>
                         <span><Oculto>{m.texto}</Oculto></span>
                       </Link>

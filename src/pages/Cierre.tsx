@@ -382,7 +382,7 @@ export default function Cierre() {
                 </div>
                 {!c.dia_cierre && !actual && (
                   <p className="muted chico">
-                    Sin día de cierre habitual: cargalo en <Link to={`/cuentas/${c.cuenta_padre_id ?? c.id}`}>sus datos</Link> o
+                    Sin día de cierre habitual: cargalo en <Link to={`/cuentas/${c.cuenta_padre_id ?? c.id}/editar`}>sus datos</Link> o
                     poné la fecha acá.
                   </p>
                 )}

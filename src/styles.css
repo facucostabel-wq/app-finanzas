@@ -1037,3 +1037,35 @@ a.boton-contorno { text-decoration: none; }
 .resumen-tarjeta-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .resumen-tarjeta-fila small { font-weight: 400; }
 .resumenes-tarjeta { margin: 0 0 14px; }
+
+/* ---------- Cuentas ---------- */
+.cuentas .cuenta-fila { align-items: center; }
+.cuenta-nombre { flex: 1; min-width: 0; }
+.cuentas .cuenta-saldos { color: var(--text); font-weight: 600; gap: 2px; }
+.cuentas .cuenta-saldos .muted { font-weight: 400; }
+.cuentas .flecha { color: var(--muted); margin-left: 2px; }
+.cuenta-detalle .topbar { justify-content: space-between; }
+.cuenta-detalle .hero { margin-bottom: 18px; }
+.cuenta-detalle .hero p.chico { margin: 4px 0 0; }
+.boton-contorno.ajustar { margin-top: 14px; display: inline-flex; align-items: center; gap: 8px; }
+.ajuste-saldo { margin-bottom: 18px; }
+.ajuste-saldo h2 { margin: 0; font-size: 1.1rem; }
+.ajuste-saldo > p { margin: 0; }
+.ajuste-calculo { background: var(--surface-2); border-radius: 12px; padding: 10px 14px; display: grid; gap: 6px; }
+.ajuste-calculo p { margin: 0; display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.ajuste-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.ajuste-botones .primary { flex: 1 1 100%; }
+.texto-peligro { color: var(--error); }
+.seccion-titulo { font-size: 1.05rem; margin: 22px 2px 10px; }
+.cuenta-detalle .selector-mes { margin-top: 10px; }
+.rango-fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 4px; }
+.filtros-cuenta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; }
+.filtros-cuenta .chips { flex: 1; }
+.filtros-cuenta .boton-icono { margin-left: auto; }
+.cuenta-resumen { margin-bottom: 4px; }
+.cuenta-totales { display: grid; gap: 2px; }
+.cuenta-totales .filtro-totales { flex-wrap: wrap; font-size: 1.02rem; }
+.monto.ajuste { color: var(--muted); font-weight: 600; }
+.mov-montos { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.mov-saldo { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.agregar-cuenta { margin: 18px 0 8px; }

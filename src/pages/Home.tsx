@@ -248,7 +248,7 @@ export default function Home() {
                                   ? `/grupos/${cuenta.grupo_id}`
                                   : cuenta.tipo === 'persona'
                                     ? `/deudas/${cuenta.id}`
-                                    : `/movimientos?cuenta=${cuenta.id}`
+                                    : `/cuentas/${cuenta.id}`
                               }
                               className="cuenta-link"
                             >
@@ -278,7 +278,7 @@ export default function Home() {
                                 to={
                                   cuenta.tipo === 'grupo' && cuenta.grupo_id
                                     ? `/grupos/${cuenta.grupo_id}`
-                                    : `/movimientos?cuenta=${cuenta.id}&moneda=${x.moneda}`
+                                    : `/cuentas/${cuenta.id}?moneda=${x.moneda}`
                                 }
                                 className="cuenta-sub"
                               >
