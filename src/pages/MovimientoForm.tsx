@@ -15,7 +15,7 @@ import {
   type Movimiento,
   type TipoMovimiento,
 } from '../lib/datos'
-import { formatCantidad, formatMonto, formatPrecio, hoyISO, montoAEditable, moverMes, nombreMes, parseCantidad, parseMonto } from '../lib/format'
+import { formatCantidad, formatMonto, formatPrecio, hoyISO, montoAEditable, moverMes, nombreMes, parseCantidad, parseMonto, type Moneda } from '../lib/format'
 import { Aviso, avisoFecha, avisoFondos, efectosDe, opcionesConSaldo, saldoDe } from '../lib/avisos'
 import { calcularTenencias } from '../lib/tenencias'
 import { MONEDAS, nombreMoneda } from '../lib/monedas'
@@ -71,6 +71,8 @@ export default function MovimientoForm() {
   // Préstamos: la persona (su cuenta) y si le diste plata o te dio.
   const [personaId, setPersonaId] = useState<string | null>(() => (!editando ? params.get('persona') : null))
   const [sentidoPrestamo, setSentidoPrestamo] = useState<'di' | 'recibi'>(() => (params.get('sentido') === 'recibi' ? 'recibi' : 'di'))
+  // Si el sentido lo eligió la persona (o vino en el link), no se cambia solo al elegir a quién.
+  const [sentidoElegido, setSentidoElegido] = useState(() => editando || params.has('sentido'))
   const [sentido, setSentido] = useState<'aporte' | 'rescate'>('aporte')
   const [montoTexto, setMontoTexto] = useState('')
   const [moneda, setMoneda] = useState(favoritas[0])
@@ -246,6 +248,41 @@ export default function MovimientoForm() {
   // Lo que ya estaba guardado de este movimiento no cuenta para los avisos.
   const descontar = original && original.fecha <= fecha ? efectosDe(original) : []
   const saleplata = tipoMovimiento === 'gasto' || tipoMovimiento === 'aporte' || tipoMovimiento === 'transferencia'
+
+  // Préstamos: cuánto se deben con la persona (+ te debe, − le debés), sin contar este movimiento.
+  const persona = esPrestamo && personaId ? cuentas.find((c) => c.id === personaId) : undefined
+  const deudaPorMoneda: [Moneda, number][] =
+    persona && saldosFecha
+      ? [...new Set([moneda, ...saldosFecha.filter((x) => x.cuenta_id === persona.id).map((x) => x.moneda)])]
+          .map((mo): [Moneda, number] => [mo, Math.round(saldoDe(saldosFecha, persona.id, mo, descontar) * 100) / 100])
+          .filter(([, v]) => Math.abs(v) >= 0.01)
+      : []
+  const deudaMoneda = deudaPorMoneda.find(([mo]) => mo === moneda)?.[1] ?? 0
+  // Lo que pesa para nombrar los botones: la moneda elegida o, si ahí no hay deuda, la primera que haya.
+  const deudaRef = deudaMoneda || deudaPorMoneda[0]?.[1] || 0
+  const textoDi = deudaRef < 0 ? 'Le devolví' : deudaRef > 0 ? 'Le presté más' : 'Le presté'
+  const textoRecibi = deudaRef > 0 ? 'Me devolvió' : deudaRef < 0 ? 'Me prestó más' : 'Me prestó'
+  // Devolución: el movimiento achica la deuda que ya había.
+  const devoluciones = deudaPorMoneda.filter(([, v]) => (sentidoPrestamo === 'recibi' ? v > 0 : v < 0))
+  const esDevolucion = devoluciones.length > 0
+  const deudaDespues = persona && monto ? Math.round((deudaMoneda + (sentidoPrestamo === 'di' ? monto : -monto)) * 100) / 100 : null
+
+  // Al elegir a alguien que debe (o a quien le debés), se propone la devolución.
+  useEffect(() => {
+    if (sentidoElegido || !saldosFecha || !deudaRef) return
+    setSentidoPrestamo(deudaRef > 0 ? 'recibi' : 'di')
+  }, [personaId, sentidoElegido, saldosFecha, deudaRef])
+  // Y se sugiere el monto de toda la deuda (se puede cambiar). Una vez por persona y sentido.
+  const [sugerido, setSugerido] = useState('')
+  const claveSugerencia = `${personaId}|${sentidoPrestamo}`
+  useEffect(() => {
+    if (editando || !esDevolucion || sugerido === claveSugerencia) return
+    setSugerido(claveSugerencia)
+    if (montoTexto.trim()) return
+    const [mo, v] = devoluciones.find(([x]) => x === moneda) ?? devoluciones[0]
+    setMoneda(mo)
+    setMontoTexto(montoAEditable(Math.abs(v)))
+  }, [editando, esDevolucion, sugerido, claveSugerencia, devoluciones, moneda, montoTexto])
   const opcionesOrigen = [
     ...(saleplata ? opcionesConSaldo(cuentasActivas, moneda, saldosFecha, descontar) : opcionesCuenta),
     // Un gasto tuyo que pagó otra persona: queda como que le debés.
@@ -768,14 +805,6 @@ export default function MovimientoForm() {
           </>
         ) : esPrestamo ? (
           <>
-            <div className="segmentado chico" role="group" aria-label="Qué pasó">
-              <button type="button" aria-pressed={sentidoPrestamo === 'di'} onClick={() => setSentidoPrestamo('di')}>
-                Le di plata
-              </button>
-              <button type="button" aria-pressed={sentidoPrestamo === 'recibi'} onClick={() => setSentidoPrestamo('recibi')}>
-                Me dio plata
-              </button>
-            </div>
             <Combobox
               etiqueta="Persona"
               opciones={opcionesPersona}
@@ -786,6 +815,66 @@ export default function MovimientoForm() {
               textoCrear={(t) => `+ Agregar a "${t}"`}
               textoVacio="Escribí el nombre para agregarla."
             />
+            <div className="segmentado chico" role="group" aria-label="Qué pasó">
+              <button
+                type="button"
+                aria-pressed={sentidoPrestamo === 'di'}
+                onClick={() => {
+                  setSentidoPrestamo('di')
+                  setSentidoElegido(true)
+                }}
+              >
+                {textoDi}
+              </button>
+              <button
+                type="button"
+                aria-pressed={sentidoPrestamo === 'recibi'}
+                onClick={() => {
+                  setSentidoPrestamo('recibi')
+                  setSentidoElegido(true)
+                }}
+              >
+                {textoRecibi}
+              </button>
+            </div>
+            {persona && saldosFecha && (
+              <div className="deuda-estado">
+                <p className="pago-tarjeta-titulo">
+                  {deudaPorMoneda.length === 0
+                    ? `Con ${persona.nombre} están a mano`
+                    : deudaPorMoneda
+                        .map(([mo, v]) => (v > 0 ? `${persona.nombre} te debe ${formatMonto(v, mo)}` : `Le debés ${formatMonto(-v, mo)} a ${persona.nombre}`))
+                        .join(' · ')}
+                </p>
+                {esDevolucion && (
+                  <div className="chips">
+                    {devoluciones.map(([mo, v]) => (
+                      <button
+                        type="button"
+                        key={mo}
+                        className="chip"
+                        aria-pressed={moneda === mo && montoTexto === montoAEditable(Math.abs(v))}
+                        onClick={() => {
+                          setMoneda(mo)
+                          setMontoTexto(montoAEditable(Math.abs(v)))
+                        }}
+                      >
+                        Todo: {formatMonto(Math.abs(v), mo)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {deudaDespues !== null && (
+                  <p className={`chico deuda-despues ${deudaDespues === 0 ? 'positivo' : ''}`} aria-live="polite">
+                    {deudaDespues === 0
+                      ? 'Con esto quedan a mano.'
+                      : deudaDespues > 0
+                        ? `Después de esto, ${persona.nombre} te va a deber ${formatMonto(deudaDespues, moneda)}.`
+                        : `Después de esto, le vas a deber ${formatMonto(-deudaDespues, moneda)}.`}
+                  </p>
+                )}
+              </div>
+            )}
             <Combobox
               etiqueta={sentidoPrestamo === 'di' ? 'Salió de' : 'Entró a'}
               opciones={sentidoPrestamo === 'di' ? opcionesConSaldo(cuentasActivas, moneda, saldosFecha, descontar) : opcionesCuenta}
@@ -795,8 +884,8 @@ export default function MovimientoForm() {
             />
             <p className="muted chico">
               {sentidoPrestamo === 'di'
-                ? 'Le prestaste plata o le devolviste lo que le debías. No cuenta como gasto: queda registrado en Deudas.'
-                : 'Te prestó plata o te devolvió lo que te debía. No cuenta como ingreso: queda registrado en Deudas.'}
+                ? 'No cuenta como gasto: queda registrado en Deudas.'
+                : 'No cuenta como ingreso: queda registrado en Deudas.'}
             </p>
           </>
         ) : esTransferencia ? (

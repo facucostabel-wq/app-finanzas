@@ -57,8 +57,8 @@ export default function Deudas() {
         </div>
       </header>
       <p className="muted">
-        Plata que prestaste, que te prestaron o gastos tuyos que pagó otra persona. Nada de esto cuenta como gasto o ingreso
-        hasta que sea de verdad tuyo.
+        Plata que prestaste, que te prestaron o gastos tuyos que pagó otra persona. Nada de esto cuenta como gasto o ingreso hasta que sea
+        de verdad tuyo.
       </p>
       <div className="grupos-cabecera">
         <h2>{pendientes.length ? `Pendientes (${pendientes.length})` : 'Pendientes'}</h2>
@@ -68,8 +68,8 @@ export default function Deudas() {
       </div>
       {pendientes.length === 0 ? (
         <p className="muted card">
-          No tenés préstamos pendientes. Para anotar uno, tocá "Nuevo" (o en Nuevo movimiento, el tipo Préstamo). Si alguien
-          pagó algo tuyo, cargalo como gasto y en "Pagaste con" elegí o escribí su nombre.
+          No tenés préstamos pendientes. Para anotar uno, tocá "Nuevo" (o en Nuevo movimiento, el tipo Préstamo). Si alguien pagó algo tuyo,
+          cargalo como gasto y en "Pagaste con" elegí o escribí su nombre.
         </p>
       ) : (
         <ul className="deudas-lista">{pendientes.map(fila)}</ul>
@@ -111,12 +111,30 @@ export function DeudaDetalle() {
   const principal: { moneda: Moneda; monto: number } | undefined = ss[0]
   const meDebe = principal ? principal.monto > 0 : false
 
-  const describir = (m: Movimiento) => {
-    if (m.tipo === 'gasto') return { texto: `Pagó ${catNombre.get(m.categoria_id ?? '')?.toLowerCase() ?? 'algo'} tuyo`, signo: -1 }
-    if (m.cuenta_destino_id === id)
-      return { texto: `Le diste plata · salió de ${cuenta.get(m.cuenta_id) ? nombreCuenta(cuenta.get(m.cuenta_id)!) : '—'}`, signo: 1 }
-    return { texto: `Te dio plata · entró a ${cuenta.get(m.cuenta_destino_id ?? '') ? nombreCuenta(cuenta.get(m.cuenta_destino_id!)!) : '—'}`, signo: -1 }
-  }
+  const nombreDe = (cid: string | null) => (cid && cuenta.get(cid) ? nombreCuenta(cuenta.get(cid)!) : '—')
+  // Recorre el historial del más viejo al más nuevo para saber si cada movimiento fue un préstamo
+  // o una devolución, y cuánto quedó debiéndose después.
+  const historial = (() => {
+    const acc = new Map<Moneda, number>()
+    const filas = [...(movs ?? [])].reverse().map((m) => {
+      const antes = acc.get(m.moneda) ?? 0
+      const signo = m.tipo !== 'gasto' && m.cuenta_destino_id === id ? 1 : -1
+      const despues = r2(antes + signo * m.monto)
+      acc.set(m.moneda, despues)
+      let texto: string
+      if (m.tipo === 'gasto') texto = `Pagó ${catNombre.get(m.categoria_id ?? '')?.toLowerCase() ?? 'algo'} tuyo`
+      else if (signo > 0) texto = `${antes < -0.005 ? 'Le devolviste' : 'Le prestaste'} · salió de ${nombreDe(m.cuenta_id)}`
+      else texto = `${antes > 0.005 ? 'Te devolvió' : 'Te prestó'} · entró a ${nombreDe(m.cuenta_destino_id)}`
+      return { m, texto, signo, despues }
+    })
+    return filas.reverse()
+  })()
+  const quedo = (v: number, moneda: Moneda) =>
+    Math.abs(v) < 0.005
+      ? 'Quedaron a mano'
+      : v > 0
+        ? `Quedó debiéndote ${formatMonto(v, moneda)}`
+        : `Quedaste debiéndole ${formatMonto(-v, moneda)}`
 
   return (
     <main className="screen deuda-detalle">
@@ -136,11 +154,14 @@ export function DeudaDetalle() {
         )}
       </section>
       <div className="deuda-acciones">
-        <Link to={`/nuevo?tipo=prestamo&persona=${id}&sentido=di`} className={`boton ${meDebe || !ss.length ? 'secundario-link' : 'primary'}`}>
-          {meDebe || !ss.length ? 'Prestarle más' : 'Le pagué'}
+        <Link
+          to={`/nuevo?tipo=prestamo&persona=${id}&sentido=di`}
+          className={`boton ${ss.length && !meDebe ? 'primary' : 'secundario-link'}`}
+        >
+          {!ss.length ? 'Le presté' : meDebe ? 'Le presté más' : 'Le devolví'}
         </Link>
         <Link to={`/nuevo?tipo=prestamo&persona=${id}&sentido=recibi`} className={`boton ${meDebe ? 'primary' : 'secundario-link'}`}>
-          {meDebe ? 'Me pagó' : 'Me prestó más'}
+          {!ss.length ? 'Me prestó' : meDebe ? 'Me devolvió' : 'Me prestó más'}
         </Link>
       </div>
       <section className="bloque-plano">
@@ -151,23 +172,28 @@ export function DeudaDetalle() {
           <p className="muted">Todavía no hay movimientos con {persona.nombre}.</p>
         ) : (
           <ul className="lista card">
-            {movs.map((m) => {
-              const d = describir(m)
+            {historial.map((d) => {
+              const m = d.m
               return (
                 <li key={m.id}>
                   <Link to={`/movimiento/${m.id}`} className="fila fila-mov">
                     <div className="mov-texto">
                       <div className="mov-titulo">{d.texto}</div>
                       <div className="muted chico mov-detalle">
-                        {nombreDia(m.fecha)}/{m.fecha.slice(5, 7)}
+                        {nombreDia(m.fecha)}/{m.fecha.slice(5, 7)}/{m.fecha.slice(2, 4)}
                         {m.nota ? ` · ${m.nota}` : ''}
                       </div>
                     </div>
-                    <div className={`monto ${d.signo > 0 ? 'ingreso' : 'gasto'}`}>
-                      <Oculto>
-                        {d.signo > 0 ? '+ ' : '− '}
-                        {formatMonto(m.monto, m.moneda)}
-                      </Oculto>
+                    <div className="mov-montos">
+                      <div className={`monto ${d.signo > 0 ? 'ingreso' : 'gasto'}`}>
+                        <Oculto>
+                          {d.signo > 0 ? '+ ' : '− '}
+                          {formatMonto(m.monto, m.moneda)}
+                        </Oculto>
+                      </div>
+                      <div className="mov-saldo">
+                        <Oculto>{quedo(d.despues, m.moneda)}</Oculto>
+                      </div>
                     </div>
                   </Link>
                 </li>

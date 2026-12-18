@@ -1069,3 +1069,7 @@ a.boton-contorno { text-decoration: none; }
 .mov-montos { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .mov-saldo { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .agregar-cuenta { margin: 18px 0 8px; }
+.deuda-estado { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.deuda-estado p { margin: 0; }
+.deuda-despues { font-weight: 600; }
+.deuda-detalle .mov-saldo { white-space: normal; text-align: right; }
