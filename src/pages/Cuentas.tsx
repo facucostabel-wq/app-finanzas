@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Funnel, Pencil, Scale, TriangleAlert } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CreditCard, Funnel, Pencil, Scale, TriangleAlert } from 'lucide-react'
 import BottomNav from '../components/BottomNav'
 import BotonMenu from '../components/BotonMenu'
 import Combobox from '../components/Combobox'
@@ -373,6 +373,11 @@ export function CuentaDetalle() {
             y <Oculto>{formatMonto(r2(f.monto), f.moneda)}</Oculto> en cuotas a vencer
           </p>
         ))}
+        {esTarjeta && (
+          <Link to={`/nuevo?tipo=pago_tarjeta&tarjeta=${cuenta.id}`} className="boton-contorno ajustar">
+            <CreditCard size={17} strokeWidth={1.9} aria-hidden="true" /> Pagar tarjeta
+          </Link>
+        )}
         {ajustable && !ajustando && !editarAjuste && (
           <button className="boton-contorno ajustar" onClick={() => setAjustando(true)}>
             <Scale size={17} strokeWidth={1.9} aria-hidden="true" /> Ajustar saldo
