@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Funnel, Pencil, Scale, TriangleAlert } from 
 import BottomNav from '../components/BottomNav'
 import BotonMenu from '../components/BotonMenu'
 import Combobox from '../components/Combobox'
-import FilaMovimiento, { tituloMov, useContextoFilas } from '../components/FilaMovimiento'
+import FilaMovimiento, { coincideBusqueda, useContextoFilas } from '../components/FilaMovimiento'
 import AjusteSaldo, { diaSiguiente } from '../components/AjusteSaldo'
 import { ResumenesDeTarjeta } from '../components/ResumenTarjeta'
 import {
@@ -196,7 +196,6 @@ async function movimientosDeCuenta(id: string, desde: string | null, hasta: stri
   return todos
 }
 
-const sinTildes = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 /** Una cuenta: saldo de hoy, ajuste de saldo y sus movimientos por mes, históricos o entre fechas. */
 export function CuentaDetalle() {
@@ -299,10 +298,7 @@ export function CuentaDetalle() {
     if (filtroTipo === 'entradas' && (m.tipo === 'ajuste' || efecto <= 0)) return false
     if (filtroTipo === 'salidas' && (m.tipo === 'ajuste' || efecto >= 0)) return false
     if (filtroCategoria && m.categoria_id !== filtroCategoria) return false
-    if (busqueda) {
-      const texto = sinTildes([tituloMov(m, ctx), m.nota ?? '', ...ctx.et.deMovimiento(m).map((e) => e.nombre)].join(' '))
-      if (!texto.includes(sinTildes(busqueda.trim()))) return false
-    }
+    if (busqueda && !coincideBusqueda(m, ctx, busqueda)) return false
     return true
   })
   const hayFiltro = Boolean(filtroTipo || filtroCategoria || busqueda)
@@ -498,7 +494,7 @@ export function CuentaDetalle() {
               type="search"
               value={busqueda}
               onChange={(e) => cambiar({ q: e.target.value || null })}
-              placeholder="Nota, categoría o etiqueta"
+              placeholder="Palabra, monto, nota…"
             />
           </label>
           {hayFiltro && (

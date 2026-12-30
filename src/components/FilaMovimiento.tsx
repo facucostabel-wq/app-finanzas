@@ -58,6 +58,38 @@ export function tituloMov(m: Movimiento, ctx: ContextoFilas) {
   return 'Transferencia'
 }
 
+const normalizarTexto = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/**
+ * Busca por palabras en todo lo que se ve de un movimiento: categoría, subcategoría, cuentas,
+ * nota, etiquetas, tipo, monto (con o sin puntos), moneda y fecha. Tienen que aparecer todas
+ * las palabras, sin importar mayúsculas ni tildes.
+ */
+export function coincideBusqueda(m: Movimiento, ctx: ContextoFilas, busqueda: string) {
+  const palabras = normalizarTexto(busqueda).split(/\s+/).filter(Boolean)
+  if (!palabras.length) return true
+  const cuentaDe = (id: string | null) => (id && ctx.cuenta.get(id) ? nombreCuenta(ctx.cuenta.get(id)!) : '')
+  const monto = Math.abs(m.monto)
+  const texto = normalizarTexto(
+    [
+      tituloMov(m, ctx),
+      m.activo_id ? (ctx.nombresActivo.get(m.activo_id) ?? '') : '',
+      cuentaDe(m.cuenta_id),
+      cuentaDe(m.cuenta_destino_id),
+      m.nota ?? '',
+      ...ctx.et.deMovimiento(m).map((e) => `${e.nombre} #${e.nombre}`),
+      TEXTO_TIPO[m.tipo],
+      m.forma_pago ? TEXTO_FORMA_PAGO[m.forma_pago] : '',
+      formatMonto(monto, m.moneda),
+      String(monto),
+      String(monto).replace('.', ','),
+      m.moneda,
+      m.fecha.split('-').reverse().join('/'),
+    ].join(' | '),
+  )
+  return palabras.every((p) => texto.includes(p))
+}
+
 /** A dónde lleva tocar el movimiento: los ajustes se editan desde su cuenta. */
 export const enlaceMov = (m: Movimiento) => (m.tipo === 'ajuste' ? `/cuentas/${m.cuenta_id}?ajuste=${m.id}` : `/movimiento/${m.id}`)
 

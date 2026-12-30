@@ -1,16 +1,48 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import BottomNav from '../components/BottomNav'
 import BotonMenu from '../components/BotonMenu'
 import Combobox, { type Opcion } from '../components/Combobox'
-import FilaMovimiento, { useContextoFilas } from '../components/FilaMovimiento'
+import FilaMovimiento, { coincideBusqueda, useContextoFilas } from '../components/FilaMovimiento'
 import { CalendarDays, Funnel, List } from 'lucide-react'
-import { TEXTO_TIPO_CUENTA, nombreCuenta, useMovimientosDelMes, useSaldosCuentas, type Movimiento } from '../lib/datos'
+import { CAMPOS_MOV, TEXTO_TIPO_CUENTA, nombreCuenta, normalizar, useMovimientosDelMes, useSaldosCuentas, type Movimiento } from '../lib/datos'
+import { supabase } from '../lib/supabase'
 import { formatMonto, hoyISO, mesActual, nombreDia, nombreMes } from '../lib/format'
 import { usePerfil } from '../lib/perfil'
 import { ResumenesDeTarjeta } from '../components/ResumenTarjeta'
 import { nombreCortoMoneda } from '../lib/monedas'
 import { SelectorMes, useMes } from '../lib/mes'
+
+/** Todos los movimientos de todos los meses (solo se piden al buscar en todos los meses). */
+function useTodosLosMovimientos(activo: boolean) {
+  const [movs, setMovs] = useState<Movimiento[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!activo || movs) return
+    let vigente = true
+    ;(async () => {
+      const todos: Movimiento[] = []
+      for (let i = 0; ; i += 1000) {
+        const { data, error } = await supabase
+          .from('movimientos')
+          .select(CAMPOS_MOV)
+          .order('fecha', { ascending: false })
+          .order('creado_at', { ascending: false })
+          .range(i, i + 999)
+        if (error) throw new Error(error.message)
+        todos.push(...(data ?? []).map((m) => normalizar(m as Record<string, unknown>)))
+        if ((data ?? []).length < 1000) break
+      }
+      return todos
+    })()
+      .then((t) => vigente && setMovs(t))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [activo, movs])
+  return { todos: movs, errorTodos: error }
+}
 
 export default function Movimientos() {
   const { mes } = useMes()
@@ -25,7 +57,12 @@ export default function Movimientos() {
   const filtroCuenta = params.get('cuenta') ?? ''
   const filtroMoneda = filtroCuenta ? (params.get('moneda') ?? '') : ''
   const filtroEtiqueta = params.get('etiqueta') ?? ''
-  const hayFiltro = Boolean(filtroCategoria || filtroCuenta || filtroEtiqueta)
+  const busqueda = params.get('q') ?? ''
+  const buscando = busqueda.trim() !== ''
+  // Al buscar se puede ampliar a todos los meses.
+  const enTodos = buscando && params.get('en') === 'todos'
+  const { todos, errorTodos } = useTodosLosMovimientos(enTodos)
+  const hayFiltro = Boolean(filtroCategoria || filtroCuenta || filtroEtiqueta || buscando)
   // Vista lista o calendario (se recuerda en el dispositivo).
   const [vista, setVista] = useState<'lista' | 'calendario'>(() => {
     try {
@@ -45,7 +82,7 @@ export default function Movimientos() {
   const [diaElegido, setDiaElegido] = useState<string | null>(null)
   const { perfil } = usePerfil()
   const [verFiltros, setVerFiltros] = useState(hayFiltro)
-  function cambiarFiltro(clave: 'categoria' | 'cuenta' | 'etiqueta', valor: string) {
+  function cambiarFiltro(clave: 'categoria' | 'cuenta' | 'etiqueta' | 'q' | 'en', valor: string) {
     const nuevos = new URLSearchParams(params)
     if (clave === 'cuenta') {
       // "id|USD" = una moneda de la cuenta; "id" = la cuenta entera.
@@ -92,8 +129,12 @@ export default function Movimientos() {
     }),
   ]
 
-  const filtrados = movimientos.filter(
+  const base = enTodos ? (todos ?? []) : movimientos
+  const cargandoLista = enTodos ? todos === null && !errorTodos : loading
+  const textoPeriodo = enTodos ? 'en todos los meses' : `en ${nombreMes(mes).toLowerCase()}`
+  const filtrados = base.filter(
     (m) =>
+      (!buscando || coincideBusqueda(m, ctx, busqueda)) &&
       (!filtroCategoria || m.categoria_id === filtroCategoria) &&
       (!filtroCuenta || m.cuenta_id === filtroCuenta || m.cuenta_destino_id === filtroCuenta) &&
       (!filtroMoneda || m.moneda === filtroMoneda) &&
@@ -128,7 +169,10 @@ export default function Movimientos() {
 
   const renderDia = (d: { fecha: string; items: Movimiento[] }) => (
           <section key={d.fecha} className="dia">
-            <h2 className="dia-titulo">{nombreDia(d.fecha)}</h2>
+            <h2 className="dia-titulo">
+              {nombreDia(d.fecha)}
+              {enTodos ? ` de ${nombreMes(d.fecha.slice(0, 7)).toLowerCase()}` : ''}
+            </h2>
             <ul className="lista card">
               {d.items.map((m) => (
                 <li key={m.id}>
@@ -170,6 +214,26 @@ export default function Movimientos() {
 
       {verFiltros && (
         <section className="card filtros">
+          <label>
+            Buscar
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => cambiarFiltro('q', e.target.value)}
+              placeholder="Palabra, monto, cuenta, nota…"
+              enterKeyHint="search"
+            />
+          </label>
+          {buscando && (
+            <div className="segmentado chico" role="group" aria-label="Dónde buscar">
+              <button type="button" aria-pressed={!enTodos} onClick={() => cambiarFiltro('en', '')}>
+                En {nombreMes(mes).split(' ')[0].toLowerCase()}
+              </button>
+              <button type="button" aria-pressed={enTodos} onClick={() => cambiarFiltro('en', 'todos')}>
+                En todos los meses
+              </button>
+            </div>
+          )}
           <Combobox etiqueta="Categoría" opciones={opcionesCategoria} valor={filtroCategoria} onCambio={(v) => cambiarFiltro('categoria', v)} />
           <Combobox
             etiqueta="Cuenta"
@@ -193,10 +257,10 @@ export default function Movimientos() {
         </section>
       )}
 
-      {hayFiltro && !loading && (
+      {hayFiltro && !cargandoLista && (
         <section className="filtro-resumen" aria-live="polite">
           <p className="muted chico">
-            {filtrados.length === 1 ? '1 movimiento' : `${filtrados.length} movimientos`} en {nombreMes(mes).toLowerCase()}
+            {filtrados.length === 1 ? '1 movimiento' : `${filtrados.length} movimientos`} {textoPeriodo}
           </p>
           {[...totales.entries()].map(([moneda, t]) => (
             <p key={moneda} className="filtro-totales">
@@ -207,15 +271,17 @@ export default function Movimientos() {
         </section>
       )}
 
-      {error && <p className="error">No se pudieron cargar los movimientos: {error}</p>}
-      {loading ? (
-        <p className="muted">Cargando…</p>
+      {(error || errorTodos) && <p className="error">No se pudieron cargar los movimientos: {error ?? errorTodos}</p>}
+      {cargandoLista ? (
+        <p className="muted">{enTodos ? 'Buscando en todos los meses…' : 'Cargando…'}</p>
       ) : dias.length === 0 ? (
-        vista === 'lista' || !dias.length ? (
-          <p className="muted">{hayFiltro ? 'No hay movimientos con ese filtro en este mes.' : 'No hay movimientos en este mes.'}</p>
+        vista === 'lista' || enTodos || !dias.length ? (
+          <p className="muted">
+            {buscando ? `No hay movimientos con "${busqueda.trim()}" ${textoPeriodo}.` : hayFiltro ? 'No hay movimientos con ese filtro en este mes.' : 'No hay movimientos en este mes.'}
+          </p>
         ) : null
       ) : (
-        vista === 'lista' ? (
+        vista === 'lista' || enTodos ? (
           dias.map((d) => renderDia(d))
         ) : (
           <Calendario
